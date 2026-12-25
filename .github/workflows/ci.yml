@@ -35,7 +35,7 @@ jobs:
       - name: Build release binary (Linux CLI)
         run: cargo build --release
       - name: Run verify-zigwrite skill (local mock Anthropic API)
-        run: python3 .claude/skills/verify-zigwrite/scripts/verify.py --bin target/release/zigwrite --evidence-dir verify-evidence-linux
+        run: python3 .claude/skills/verify-zigwrite/scripts/verify.py --bin target/release/rustwrite --evidence-dir verify-evidence-linux
       - uses: actions/upload-artifact@v4
         with:
           name: verify-evidence-linux
@@ -55,10 +55,10 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Tests (Windows native)
         run: cargo test --all-targets
-      - name: Build release zigwrite.exe
+      - name: Build release rustwrite.exe
         run: cargo build --release
-      - name: Run verify-zigwrite skill on zigwrite.exe
-        run: python3 .claude/skills/verify-zigwrite/scripts/verify.py --bin target/release/zigwrite.exe --evidence-dir verify-evidence-windows
+      - name: Run verify-zigwrite skill on rustwrite.exe
+        run: python3 .claude/skills/verify-zigwrite/scripts/verify.py --bin target/release/rustwrite.exe --evidence-dir verify-evidence-windows
       - uses: actions/upload-artifact@v4
         with:
           name: verify-evidence-windows

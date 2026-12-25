@@ -1,5 +1,5 @@
 [package]
-name = "zigwrite-rs"
+name = "rustwrite"
 version = "0.2.0"
 edition = "2021"
 description = "Lightweight Windows AI text rewriter tray app and CLI rewritten in Rust"
@@ -10,7 +10,7 @@ name = "zigwrite_rs"
 path = "src/lib.rs"
 
 [[bin]]
-name = "zigwrite"
+name = "rustwrite"
 path = "src/main.rs"
 
 [features]

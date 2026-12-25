@@ -42,7 +42,7 @@ fn run_self_test() -> Result<String, String> {
 
 fn run_cli_rewrite(args: &[String]) -> Result<(), String> {
     let action_str = args.get(1).ok_or(
-        "Usage: zigwrite --rewrite <improve|bulletify|humanize> [--model haiku|sonnet|opus]",
+        "Usage: rustwrite --rewrite <improve|bulletify|humanize> [--model haiku|sonnet|opus]",
     )?;
     let action =
         RewriteAction::parse(action_str).ok_or_else(|| format!("Unknown action: {action_str}"))?;
@@ -85,12 +85,12 @@ fn handle_cli_flags(args: &[String]) -> Option<ExitCode> {
     let first = args.first().map(String::as_str)?;
     match first {
         "--version" | "-V" => {
-            println!("zigwrite {VERSION}");
+            println!("rustwrite {VERSION}");
             Some(ExitCode::SUCCESS)
         }
         "--help" | "-h" => {
             println!(
-                "zigwrite {VERSION}\n\n\
+                "rustwrite {VERSION}\n\n\
                  Lightweight Windows AI text rewriter tray app and CLI.\n\n\
                  Flags:\n  --version\n  --help\n  --doctor\n  --self-test\n  \
                  --rewrite <improve|bulletify|humanize> [--model haiku|sonnet|opus]"
@@ -115,14 +115,14 @@ fn handle_cli_flags(args: &[String]) -> Option<ExitCode> {
                 Some(ExitCode::SUCCESS)
             }
             Err(err) => {
-                eprintln!("zigwrite self-test failed: {err}");
+                eprintln!("rustwrite self-test failed: {err}");
                 Some(ExitCode::from(1))
             }
         },
         "--rewrite" => match run_cli_rewrite(args) {
             Ok(()) => Some(ExitCode::SUCCESS),
             Err(err) => {
-                eprintln!("zigwrite rewrite error: {err}");
+                eprintln!("rustwrite rewrite error: {err}");
                 Some(ExitCode::from(1))
             }
         },
@@ -137,7 +137,7 @@ fn main() -> ExitCode {
         return code;
     }
     eprintln!(
-        "zigwrite GUI runs on Windows. Use --rewrite <action>, --self-test, or --doctor on Linux."
+        "rustwrite GUI runs on Windows. Use --rewrite <action>, --self-test, or --doctor on Linux."
     );
     ExitCode::from(1)
 }
@@ -363,11 +363,11 @@ mod win_app {
         if menu.is_null() {
             return;
         }
-        let hdr = to_wide(&format!("ZigWrite v{}", env!("CARGO_PKG_VERSION")));
+        let hdr = to_wide(&format!("RustWrite v{}", env!("CARGO_PKG_VERSION")));
         AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, hdr.as_ptr());
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
 
-        let open_lbl = to_wide("Open AI Rewrite");
+        let open_lbl = to_wide("Open RustWrite");
         AppendMenuW(menu, MF_STRING, IDM_OPEN, open_lbl.as_ptr());
         SetMenuDefaultItem(menu, IDM_OPEN as u32, 0);
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
@@ -556,7 +556,7 @@ mod win_app {
             nid.uCallbackMessage = WM_TRAYICON;
             nid.hIcon = self.current_tray_icon();
 
-            let tip = to_wide("AI Rewrite - Press Ctrl+Alt+Z");
+            let tip = to_wide("RustWrite - Press Ctrl+Alt+Z");
             let n = tip.len().min(nid.szTip.len());
             nid.szTip[..n].copy_from_slice(&tip[..n]);
 
@@ -1050,8 +1050,8 @@ mod win_app {
     pub fn run() {
         unsafe {
             let hinstance = GetModuleHandleW(null());
-            let mutex_name = to_wide("Local\\AiRewriteGoSingleInstance");
-            let event_name = to_wide("Local\\AiRewriteGoShowWindow");
+            let mutex_name = to_wide("Local\\RustWriteSingleInstance");
+            let event_name = to_wide("Local\\RustWriteShowWindow");
 
             let mutex = CreateMutexW(null(), 0, mutex_name.as_ptr());
             if GetLastError() == ERROR_ALREADY_EXISTS {
@@ -1069,8 +1069,8 @@ mod win_app {
             let event = CreateEventW(null(), 0, 0, event_name.as_ptr());
             let config = AppConfig::load();
 
-            let class_name = to_wide("ZigWriteWindow");
-            let title = to_wide("AI Rewrite");
+            let class_name = to_wide("RustWriteWindow");
+            let title = to_wide("RustWrite");
             let wc = WNDCLASSEXW {
                 cbSize: size_of::<WNDCLASSEXW>() as u32,
                 style: 0,
@@ -1105,7 +1105,7 @@ mod win_app {
             );
             if main_hwnd.is_null() {
                 let msg = to_wide("Failed to create window");
-                let cap = to_wide("ZigWrite");
+                let cap = to_wide("RustWrite");
                 MessageBoxW(null_mut(), msg.as_ptr(), cap.as_ptr(), MB_ICONINFORMATION);
                 return;
             }
