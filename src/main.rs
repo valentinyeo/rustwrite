@@ -34,15 +34,18 @@ fn run_self_test() -> Result<String, String> {
     if extract_response_text(sample)? != "Clean text." {
         return Err("response parsing failed".to_string());
     }
-    Ok(format!("self-test ok version={VERSION} models={}", MODELS.len()))
+    Ok(format!(
+        "self-test ok version={VERSION} models={}",
+        MODELS.len()
+    ))
 }
 
 fn run_cli_rewrite(args: &[String]) -> Result<(), String> {
-    let action_str = args
-        .get(1)
-        .ok_or("Usage: zigwrite --rewrite <improve|bulletify|humanize> [--model haiku|sonnet|opus]")?;
-    let action = RewriteAction::parse(action_str)
-        .ok_or_else(|| format!("Unknown action: {action_str}"))?;
+    let action_str = args.get(1).ok_or(
+        "Usage: zigwrite --rewrite <improve|bulletify|humanize> [--model haiku|sonnet|opus]",
+    )?;
+    let action =
+        RewriteAction::parse(action_str).ok_or_else(|| format!("Unknown action: {action_str}"))?;
 
     let mut cfg = AppConfig::load();
     let mut i = 2usize;
@@ -96,7 +99,11 @@ fn handle_cli_flags(args: &[String]) -> Option<ExitCode> {
         }
         "--doctor" => {
             let cfg = AppConfig::load();
-            let platform = if cfg!(windows) { "windows" } else { "non-windows" };
+            let platform = if cfg!(windows) {
+                "windows"
+            } else {
+                "non-windows"
+            };
             let has_key = cfg.api_key.is_some();
             let model = MODELS[cfg.selected_model].id;
             println!("ok version={VERSION} platform={platform} model={model} has_key={has_key}");
@@ -158,6 +165,7 @@ mod win_app {
     use zigwrite_rs::core::config::AppConfig;
     use zigwrite_rs::core::state::{normalize_crlf, RewriteAction, UndoStack, MODELS};
 
+    use windows_sys::Win32::Foundation::GlobalFree;
     use windows_sys::Win32::Foundation::{
         CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT,
         POINT, RECT, WPARAM,
@@ -172,18 +180,17 @@ mod win_app {
         CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
     };
     use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW};
-    use windows_sys::Win32::System::Memory::{
-        GlobalAlloc, GlobalFree, GlobalLock, GlobalUnlock, GMEM_MOVEABLE,
-    };
+    use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
     use windows_sys::Win32::System::Registry::{
-        RegCloseKey, RegGetValueW, RegNotifyChangeKeyValue, RegOpenKeyExW, HKEY,
-        HKEY_CURRENT_USER, KEY_NOTIFY, KEY_READ, REG_NOTIFY_CHANGE_LAST_SET, RRF_RT_REG_DWORD,
+        RegCloseKey, RegGetValueW, RegNotifyChangeKeyValue, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER,
+        KEY_NOTIFY, KEY_READ, REG_NOTIFY_CHANGE_LAST_SET, RRF_RT_REG_DWORD,
     };
     use windows_sys::Win32::System::Threading::{
         CreateEventW, CreateMutexW, OpenEventW, SetEvent, WaitForSingleObject, EVENT_MODIFY_STATE,
         INFINITE,
     };
-    use windows_sys::Win32::UI::Controls::{DefSubclassProc, SetWindowSubclass, EM_SETSEL};
+    use windows_sys::Win32::UI::Controls::EM_SETSEL;
+    use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         GetKeyState, RegisterHotKey, SendInput, SetFocus, UnregisterHotKey, INPUT, INPUT_0,
         INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_C,
@@ -359,7 +366,11 @@ mod win_app {
 
     impl AppState {
         fn bg_color(&self) -> u32 {
-            if self.is_dark_mode { DARK_BG } else { LIGHT_BG }
+            if self.is_dark_mode {
+                DARK_BG
+            } else {
+                LIGHT_BG
+            }
         }
 
         fn edit_bg_color(&self) -> u32 {
@@ -371,7 +382,11 @@ mod win_app {
         }
 
         fn fg_color(&self) -> u32 {
-            if self.is_dark_mode { DARK_FG } else { LIGHT_FG }
+            if self.is_dark_mode {
+                DARK_FG
+            } else {
+                LIGHT_FG
+            }
         }
 
         fn status_fg_color(&self) -> u32 {
@@ -665,7 +680,12 @@ mod win_app {
                 AppendMenuW(submenu, MF_STRING, IDM_EDIT_BULLETIFY, p2.as_ptr());
                 AppendMenuW(submenu, MF_STRING, IDM_EDIT_HUMANIZE, p3.as_ptr());
                 let edit_lbl = to_wide("Edit Prompts");
-                AppendMenuW(menu, MF_POPUP | MF_STRING, submenu as usize, edit_lbl.as_ptr());
+                AppendMenuW(
+                    menu,
+                    MF_POPUP | MF_STRING,
+                    submenu as usize,
+                    edit_lbl.as_ptr(),
+                );
                 AppendMenuW(menu, MF_SEPARATOR, 0, null());
             }
 
@@ -801,7 +821,11 @@ mod win_app {
             make_key(VK_V, KEYEVENTF_KEYUP),
             make_key(VK_CONTROL, KEYEVENTF_KEYUP),
         ];
-        SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32);
+        SendInput(
+            inputs.len() as u32,
+            inputs.as_ptr(),
+            size_of::<INPUT>() as i32,
+        );
     }
 
     unsafe extern "system" fn edit_subclass_proc(
@@ -1097,7 +1121,11 @@ mod win_app {
                 0,
                 combo_cls.as_ptr(),
                 empty_w.as_ptr(),
-                WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST as u32 | CBS_HASSTRINGS as u32,
+                WS_CHILD
+                    | WS_VISIBLE
+                    | WS_TABSTOP
+                    | CBS_DROPDOWNLIST as u32
+                    | CBS_HASSTRINGS as u32,
                 MARGIN,
                 MARGIN,
                 COMBO_WIDTH,
@@ -1274,7 +1302,12 @@ mod win_app {
                 *cell.borrow_mut() = Some(state);
             });
 
-            RegisterHotKey(main_hwnd, HOTKEY_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_Z as u32);
+            RegisterHotKey(
+                main_hwnd,
+                HOTKEY_ID,
+                MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
+                VK_Z as u32,
+            );
 
             if !event.is_null() {
                 let ev_addr = event as usize;
@@ -1302,13 +1335,8 @@ mod win_app {
                     return;
                 }
                 loop {
-                    if RegNotifyChangeKeyValue(
-                        hkey,
-                        0,
-                        REG_NOTIFY_CHANGE_LAST_SET,
-                        null_mut(),
-                        0,
-                    ) != 0
+                    if RegNotifyChangeKeyValue(hkey, 0, REG_NOTIFY_CHANGE_LAST_SET, null_mut(), 0)
+                        != 0
                     {
                         break;
                     }
