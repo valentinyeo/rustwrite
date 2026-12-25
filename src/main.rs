@@ -305,7 +305,112 @@ mod win_app {
     }
 
     fn with_app<R>(f: impl FnOnce(&mut AppState) -> R) -> Option<R> {
-        APP.with(|cell| cell.borrow_mut().as_mut().map(f))
+        APP.with(|cell| {
+            let mut b = cell.try_borrow_mut().ok()?;
+            b.as_mut().map(f)
+        })
+    }
+
+    unsafe fn show_window_outer() {
+        let handles = with_app(|app| {
+            if let Some(clip) = clipboard_get_text() {
+                app.set_edit_text(&clip);
+            }
+            app.undo.clear();
+            app.set_status("");
+            (app.main_hwnd, app.edit_hwnd)
+        });
+        if let Some((main_hwnd, edit_hwnd)) = handles {
+            ShowWindow(main_hwnd, SW_RESTORE);
+            SetForegroundWindow(main_hwnd);
+            SetFocus(edit_hwnd);
+            SendMessageW(edit_hwnd, EM_SETSEL, 0, -1);
+        }
+    }
+
+    unsafe fn copy_and_hide_outer() {
+        let main_hwnd = with_app(|app| {
+            if let Some(text) = app.get_edit_text() {
+                clipboard_set_text(&text);
+            }
+            app.main_hwnd
+        });
+        if let Some(hwnd) = main_hwnd {
+            ShowWindow(hwnd, SW_HIDE);
+        }
+    }
+
+    unsafe fn paste_and_close_outer() {
+        let main_hwnd = with_app(|app| {
+            if let Some(text) = app.get_edit_text() {
+                clipboard_set_text(&text);
+            }
+            app.main_hwnd
+        });
+        if let Some(hwnd) = main_hwnd {
+            ShowWindow(hwnd, SW_HIDE);
+            simulate_paste();
+        }
+    }
+
+    unsafe fn show_tray_menu_outer() {
+        let Some((main_hwnd, selected_model)) =
+            with_app(|app| (app.main_hwnd, app.config.selected_model))
+        else {
+            return;
+        };
+        let menu = CreatePopupMenu();
+        if menu.is_null() {
+            return;
+        }
+        let hdr = to_wide(&format!("ZigWrite v{}", env!("CARGO_PKG_VERSION")));
+        AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, hdr.as_ptr());
+        AppendMenuW(menu, MF_SEPARATOR, 0, null());
+
+        let open_lbl = to_wide("Open AI Rewrite");
+        AppendMenuW(menu, MF_STRING, IDM_OPEN, open_lbl.as_ptr());
+        SetMenuDefaultItem(menu, IDM_OPEN as u32, 0);
+        AppendMenuW(menu, MF_SEPARATOR, 0, null());
+
+        let ids = [IDM_MODEL_HAIKU, IDM_MODEL_SONNET, IDM_MODEL_OPUS];
+        for (idx, model) in MODELS.iter().enumerate() {
+            let flags = MF_STRING | if selected_model == idx { MF_CHECKED } else { 0 };
+            let lbl = to_wide(model.label);
+            AppendMenuW(menu, flags, ids[idx], lbl.as_ptr());
+        }
+        AppendMenuW(menu, MF_SEPARATOR, 0, null());
+
+        let submenu = CreatePopupMenu();
+        if !submenu.is_null() {
+            let p1 = to_wide("Improve Prompt");
+            let p2 = to_wide("Bulletify Prompt");
+            let p3 = to_wide("Humanize Prompt");
+            AppendMenuW(submenu, MF_STRING, IDM_EDIT_IMPROVE, p1.as_ptr());
+            AppendMenuW(submenu, MF_STRING, IDM_EDIT_BULLETIFY, p2.as_ptr());
+            AppendMenuW(submenu, MF_STRING, IDM_EDIT_HUMANIZE, p3.as_ptr());
+            let edit_lbl = to_wide("Edit Prompts");
+            AppendMenuW(menu, MF_POPUP | MF_STRING, submenu as usize, edit_lbl.as_ptr());
+            AppendMenuW(menu, MF_SEPARATOR, 0, null());
+        }
+
+        let restart_lbl = to_wide("Restart");
+        let quit_lbl = to_wide("Quit");
+        AppendMenuW(menu, MF_STRING, IDM_RESTART, restart_lbl.as_ptr());
+        AppendMenuW(menu, MF_STRING, IDM_QUIT, quit_lbl.as_ptr());
+
+        let mut pt = POINT { x: 0, y: 0 };
+        GetCursorPos(&mut pt);
+        SetForegroundWindow(main_hwnd);
+        TrackPopupMenu(
+            menu,
+            TPM_RIGHTBUTTON | TPM_BOTTOMALIGN,
+            pt.x,
+            pt.y,
+            0,
+            main_hwnd,
+            null(),
+        );
+        DestroyMenu(menu);
     }
 
     fn to_wide(s: &str) -> Vec<u16> {
@@ -573,33 +678,6 @@ mod win_app {
             );
         }
 
-        unsafe fn show_window(&mut self) {
-            if let Some(clip) = clipboard_get_text() {
-                self.set_edit_text(&clip);
-            }
-            self.undo.clear();
-            self.set_status("");
-            ShowWindow(self.main_hwnd, SW_RESTORE);
-            SetForegroundWindow(self.main_hwnd);
-            SetFocus(self.edit_hwnd);
-            SendMessageW(self.edit_hwnd, EM_SETSEL, 0, -1);
-        }
-
-        unsafe fn copy_and_hide(&self) {
-            if let Some(text) = self.get_edit_text() {
-                clipboard_set_text(&text);
-            }
-            ShowWindow(self.main_hwnd, SW_HIDE);
-        }
-
-        unsafe fn paste_and_close(&self) {
-            if let Some(text) = self.get_edit_text() {
-                clipboard_set_text(&text);
-            }
-            ShowWindow(self.main_hwnd, SW_HIDE);
-            simulate_paste();
-        }
-
         unsafe fn start_rewrite(&mut self, action: RewriteAction) {
             if self.api_busy {
                 return;
@@ -646,74 +724,8 @@ mod win_app {
             );
         }
 
-        unsafe fn show_tray_menu(&self) {
-            let menu = CreatePopupMenu();
-            if menu.is_null() {
-                return;
-            }
-            let hdr = to_wide(&format!("ZigWrite v{}", env!("CARGO_PKG_VERSION")));
-            AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, hdr.as_ptr());
-            AppendMenuW(menu, MF_SEPARATOR, 0, null());
-
-            let open_lbl = to_wide("Open AI Rewrite");
-            AppendMenuW(menu, MF_STRING, IDM_OPEN, open_lbl.as_ptr());
-            SetMenuDefaultItem(menu, IDM_OPEN as u32, 0);
-            AppendMenuW(menu, MF_SEPARATOR, 0, null());
-
-            let ids = [IDM_MODEL_HAIKU, IDM_MODEL_SONNET, IDM_MODEL_OPUS];
-            for (idx, model) in MODELS.iter().enumerate() {
-                let flags = MF_STRING
-                    | if self.config.selected_model == idx {
-                        MF_CHECKED
-                    } else {
-                        0
-                    };
-                let lbl = to_wide(model.label);
-                AppendMenuW(menu, flags, ids[idx], lbl.as_ptr());
-            }
-            AppendMenuW(menu, MF_SEPARATOR, 0, null());
-
-            let submenu = CreatePopupMenu();
-            if !submenu.is_null() {
-                let p1 = to_wide("Improve Prompt");
-                let p2 = to_wide("Bulletify Prompt");
-                let p3 = to_wide("Humanize Prompt");
-                AppendMenuW(submenu, MF_STRING, IDM_EDIT_IMPROVE, p1.as_ptr());
-                AppendMenuW(submenu, MF_STRING, IDM_EDIT_BULLETIFY, p2.as_ptr());
-                AppendMenuW(submenu, MF_STRING, IDM_EDIT_HUMANIZE, p3.as_ptr());
-                let edit_lbl = to_wide("Edit Prompts");
-                AppendMenuW(
-                    menu,
-                    MF_POPUP | MF_STRING,
-                    submenu as usize,
-                    edit_lbl.as_ptr(),
-                );
-                AppendMenuW(menu, MF_SEPARATOR, 0, null());
-            }
-
-            let restart_lbl = to_wide("Restart");
-            let quit_lbl = to_wide("Quit");
-            AppendMenuW(menu, MF_STRING, IDM_RESTART, restart_lbl.as_ptr());
-            AppendMenuW(menu, MF_STRING, IDM_QUIT, quit_lbl.as_ptr());
-
-            let mut pt = POINT { x: 0, y: 0 };
-            GetCursorPos(&mut pt);
-            SetForegroundWindow(self.main_hwnd);
-            TrackPopupMenu(
-                menu,
-                TPM_RIGHTBUTTON | TPM_BOTTOMALIGN,
-                pt.x,
-                pt.y,
-                0,
-                self.main_hwnd,
-                null(),
-            );
-            DestroyMenu(menu);
-        }
-
         unsafe fn handle_menu_command(&mut self, cmd: usize) {
             match cmd {
-                IDM_OPEN => self.show_window(),
                 IDM_MODEL_HAIKU | IDM_MODEL_SONNET | IDM_MODEL_OPUS => {
                     let idx = cmd - IDM_MODEL_HAIKU;
                     self.config.selected_model = idx;
@@ -843,9 +855,9 @@ mod win_app {
             let shift = (GetKeyState(VK_SHIFT as i32) as u16 & 0x8000) != 0;
             let key = wparam as u16;
             if key == VK_ESCAPE {
-                with_app(|app| {
-                    ShowWindow(app.main_hwnd, SW_HIDE);
-                });
+                if let Some(main_hwnd) = with_app(|app| app.main_hwnd) {
+                    ShowWindow(main_hwnd, SW_HIDE);
+                }
                 return 0;
             }
             if key == VK_RETURN && ctrl {
@@ -853,11 +865,11 @@ mod win_app {
                 return 0;
             }
             if key == VK_C && ctrl && shift {
-                with_app(|app| app.copy_and_hide());
+                copy_and_hide_outer();
                 return 0;
             }
             if key == VK_V && ctrl && shift {
-                with_app(|app| app.paste_and_close());
+                paste_and_close_outer();
                 return 0;
             }
             if key == VK_Z && ctrl && !shift {
@@ -927,42 +939,43 @@ mod win_app {
             WM_COMMAND => {
                 let id = wparam & 0xFFFF;
                 let notif = ((wparam >> 16) & 0xFFFF) as u32;
-                with_app(|app| match id {
+                match id {
                     IDC_IMPROVE_BTN if notif == BN_CLICKED => {
-                        app.start_rewrite(RewriteAction::Improve);
+                        with_app(|app| app.start_rewrite(RewriteAction::Improve));
                     }
                     IDC_BULLETIFY_BTN if notif == BN_CLICKED => {
-                        app.start_rewrite(RewriteAction::Bulletify);
+                        with_app(|app| app.start_rewrite(RewriteAction::Bulletify));
                     }
                     IDC_HUMANIZE_BTN if notif == BN_CLICKED => {
-                        app.start_rewrite(RewriteAction::Humanize);
+                        with_app(|app| app.start_rewrite(RewriteAction::Humanize));
                     }
-                    IDC_COPY_BTN if notif == BN_CLICKED => app.copy_and_hide(),
-                    IDC_PASTE_BTN if notif == BN_CLICKED => app.paste_and_close(),
+                    IDC_COPY_BTN if notif == BN_CLICKED => copy_and_hide_outer(),
+                    IDC_PASTE_BTN if notif == BN_CLICKED => paste_and_close_outer(),
                     IDC_MODEL_COMBO if notif == CBN_SELCHANGE => {
-                        let sel = SendMessageW(app.model_combo_hwnd, CB_GETCURSEL, 0, 0);
-                        if sel >= 0 && (sel as usize) < MODELS.len() {
-                            app.config.selected_model = sel as usize;
-                            let _ = app.config.save_model_selection();
-                        }
+                        with_app(|app| {
+                            let sel = SendMessageW(app.model_combo_hwnd, CB_GETCURSEL, 0, 0);
+                            if sel >= 0 && (sel as usize) < MODELS.len() {
+                                app.config.selected_model = sel as usize;
+                                let _ = app.config.save_model_selection();
+                            }
+                        });
                     }
-                    _ => app.handle_menu_command(id),
-                });
+                    IDM_OPEN => show_window_outer(),
+                    _ => {
+                        with_app(|app| app.handle_menu_command(id));
+                    }
+                }
                 return 0;
             }
             WM_HOTKEY | WM_SHOW_SIGNAL => {
-                with_app(|app| app.show_window());
+                show_window_outer();
                 return 0;
             }
             WM_TRAYICON => {
                 let event = (lparam as usize & 0xFFFF) as u32;
                 match event {
-                    WM_RBUTTONUP => {
-                        with_app(|app| app.show_tray_menu());
-                    }
-                    WM_LBUTTONDBLCLK | NIN_SELECT => {
-                        with_app(|app| app.show_window());
-                    }
+                    WM_RBUTTONUP => show_tray_menu_outer(),
+                    WM_LBUTTONDBLCLK | NIN_SELECT => show_window_outer(),
                     _ => {}
                 }
                 return 0;
