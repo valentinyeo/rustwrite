@@ -389,7 +389,12 @@ mod win_app {
             AppendMenuW(submenu, MF_STRING, IDM_EDIT_BULLETIFY, p2.as_ptr());
             AppendMenuW(submenu, MF_STRING, IDM_EDIT_HUMANIZE, p3.as_ptr());
             let edit_lbl = to_wide("Edit Prompts");
-            AppendMenuW(menu, MF_POPUP | MF_STRING, submenu as usize, edit_lbl.as_ptr());
+            AppendMenuW(
+                menu,
+                MF_POPUP | MF_STRING,
+                submenu as usize,
+                edit_lbl.as_ptr(),
+            );
             AppendMenuW(menu, MF_SEPARATOR, 0, null());
         }
 
