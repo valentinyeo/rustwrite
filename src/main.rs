@@ -213,10 +213,9 @@ mod win_app {
         MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MINMAXINFO, MSG, SW_HIDE,
         SW_RESTORE, SW_SHOWNORMAL, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON, WM_APP, WM_CLOSE, WM_COMMAND,
         WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DESTROY,
-        WM_ERASEBKGND,
-        WM_GETMINMAXINFO, WM_GETTEXT, WM_GETTEXTLENGTH, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDBLCLK,
-        WM_RBUTTONUP, WM_SETFONT, WM_SETTEXT, WM_SIZE, WNDCLASSEXW, WS_CHILD, WS_CLIPCHILDREN,
-        WS_EX_CLIENTEDGE, WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+        WM_ERASEBKGND, WM_GETMINMAXINFO, WM_GETTEXT, WM_GETTEXTLENGTH, WM_HOTKEY, WM_KEYDOWN,
+        WM_LBUTTONDBLCLK, WM_RBUTTONUP, WM_SETFONT, WM_SETTEXT, WM_SIZE, WNDCLASSEXW, WS_CHILD,
+        WS_CLIPCHILDREN, WS_EX_CLIENTEDGE, WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
     };
 
     #[link(name = "uxtheme")]
@@ -540,7 +539,11 @@ mod win_app {
         }
 
         unsafe fn apply_control_themes(&self) {
-            let cfd = to_wide(if self.is_dark_mode { "DarkMode_CFD" } else { "" });
+            let cfd = to_wide(if self.is_dark_mode {
+                "DarkMode_CFD"
+            } else {
+                ""
+            });
             let explorer = to_wide(if self.is_dark_mode {
                 "DarkMode_Explorer"
             } else {
@@ -1115,7 +1118,7 @@ mod win_app {
 
             let class_name = to_wide("RustWriteWindow");
             let title = to_wide("RustWrite");
-            let app_icon = LoadIconW(hinstance, 1 as *const u16);
+            let app_icon = LoadIconW(hinstance, std::ptr::without_provenance::<u16>(1));
             let wc = WNDCLASSEXW {
                 cbSize: size_of::<WNDCLASSEXW>() as u32,
                 style: 0,
