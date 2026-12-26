@@ -205,18 +205,28 @@ mod win_app {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         AppendMenuW, CreateIconFromResourceEx, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
         DestroyIcon, DestroyMenu, DispatchMessageW, GetClientRect, GetCursorPos, GetMessageW,
-        LoadCursorW, MessageBoxW, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassExW,
-        SendMessageW, SetForegroundWindow, SetMenuDefaultItem, ShowWindow, TrackPopupMenu,
-        TranslateMessage, BN_CLICKED, BS_PUSHBUTTON, CBN_SELCHANGE, CBS_DROPDOWNLIST,
-        CBS_HASSTRINGS, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CW_USEDEFAULT, ES_AUTOVSCROLL,
-        ES_LEFT, ES_MULTILINE, ES_WANTRETURN, HICON, IDC_ARROW, MB_ICONINFORMATION, MF_CHECKED,
-        MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MINMAXINFO, MSG, SW_HIDE, SW_RESTORE,
-        SW_SHOWNORMAL, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON, WM_APP, WM_CLOSE, WM_COMMAND,
-        WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ERASEBKGND,
+        LoadCursorW, LoadIconW, MessageBoxW, MoveWindow, PostMessageW, PostQuitMessage,
+        RegisterClassExW, SendMessageW, SetForegroundWindow, SetMenuDefaultItem, ShowWindow,
+        TrackPopupMenu, TranslateMessage, BN_CLICKED, BS_PUSHBUTTON, CBN_SELCHANGE,
+        CBS_DROPDOWNLIST, CBS_HASSTRINGS, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CW_USEDEFAULT,
+        ES_AUTOVSCROLL, ES_LEFT, ES_MULTILINE, ES_WANTRETURN, HICON, IDC_ARROW, MB_ICONINFORMATION,
+        MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MINMAXINFO, MSG, SW_HIDE,
+        SW_RESTORE, SW_SHOWNORMAL, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON, WM_APP, WM_CLOSE, WM_COMMAND,
+        WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DESTROY,
+        WM_ERASEBKGND,
         WM_GETMINMAXINFO, WM_GETTEXT, WM_GETTEXTLENGTH, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDBLCLK,
         WM_RBUTTONUP, WM_SETFONT, WM_SETTEXT, WM_SIZE, WNDCLASSEXW, WS_CHILD, WS_CLIPCHILDREN,
         WS_EX_CLIENTEDGE, WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
     };
+
+    #[link(name = "uxtheme")]
+    extern "system" {
+        fn SetWindowTheme(
+            hwnd: HWND,
+            psz_sub_app_name: *const u16,
+            psz_sub_id_list: *const u16,
+        ) -> i32;
+    }
 
     const CF_UNICODETEXT: u32 = 13;
     const WAIT_OBJECT_0: u32 = 0;
@@ -318,6 +328,14 @@ mod win_app {
             }
             app.undo.clear();
             app.set_status("");
+            let mut rc = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            GetClientRect(app.main_hwnd, &mut rc);
+            app.layout(rc.right - rc.left, rc.bottom - rc.top);
             (app.main_hwnd, app.edit_hwnd)
         });
         if let Some((main_hwnd, edit_hwnd)) = handles {
@@ -325,6 +343,7 @@ mod win_app {
             SetForegroundWindow(main_hwnd);
             SetFocus(edit_hwnd);
             SendMessageW(edit_hwnd, EM_SETSEL, 0, -1);
+            InvalidateRect(main_hwnd, null(), 1);
         }
     }
 
@@ -518,6 +537,30 @@ mod win_app {
             }
             self.bg_brush = CreateSolidBrush(self.bg_color());
             self.edit_brush = CreateSolidBrush(self.edit_bg_color());
+        }
+
+        unsafe fn apply_control_themes(&self) {
+            let cfd = to_wide(if self.is_dark_mode { "DarkMode_CFD" } else { "" });
+            let explorer = to_wide(if self.is_dark_mode {
+                "DarkMode_Explorer"
+            } else {
+                ""
+            });
+            for h in [
+                self.model_combo_hwnd,
+                self.improve_btn_hwnd,
+                self.bulletify_btn_hwnd,
+                self.humanize_btn_hwnd,
+                self.copy_btn_hwnd,
+                self.paste_btn_hwnd,
+            ] {
+                if !h.is_null() {
+                    SetWindowTheme(h, cfd.as_ptr(), null());
+                }
+            }
+            if !self.edit_hwnd.is_null() {
+                SetWindowTheme(self.edit_hwnd, explorer.as_ptr(), null());
+            }
         }
 
         unsafe fn current_tray_icon(&self) -> HICON {
@@ -1011,13 +1054,14 @@ mod win_app {
                         app.is_dark_mode = dark;
                         apply_dark_title_bar(app.main_hwnd, dark);
                         app.update_brushes();
+                        app.apply_control_themes();
                         InvalidateRect(app.main_hwnd, null(), 1);
                         app.update_tray_icon();
                     }
                 });
                 return 0;
             }
-            WM_CTLCOLOREDIT => {
+            WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
                 let hdc = wparam as HDC;
                 if let Some(brush) = with_app(|app| {
                     SetTextColor(hdc, app.fg_color());
@@ -1071,6 +1115,7 @@ mod win_app {
 
             let class_name = to_wide("RustWriteWindow");
             let title = to_wide("RustWrite");
+            let app_icon = LoadIconW(hinstance, 1 as *const u16);
             let wc = WNDCLASSEXW {
                 cbSize: size_of::<WNDCLASSEXW>() as u32,
                 style: 0,
@@ -1078,12 +1123,12 @@ mod win_app {
                 cbClsExtra: 0,
                 cbWndExtra: 0,
                 hInstance: hinstance,
-                hIcon: null_mut(),
+                hIcon: app_icon,
                 hCursor: LoadCursorW(null_mut(), IDC_ARROW),
                 hbrBackground: null_mut(),
                 lpszMenuName: null(),
                 lpszClassName: class_name.as_ptr(),
-                hIconSm: null_mut(),
+                hIconSm: app_icon,
             };
             if RegisterClassExW(&wc) == 0 {
                 return;
@@ -1315,6 +1360,15 @@ mod win_app {
                 undo: UndoStack::new(),
             };
             state.update_brushes();
+            state.apply_control_themes();
+            let mut init_rc = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            GetClientRect(main_hwnd, &mut init_rc);
+            state.layout(init_rc.right - init_rc.left, init_rc.bottom - init_rc.top);
             state.add_tray_icon();
 
             let _ = state.hinstance;

@@ -1,6 +1,6 @@
 [package]
 name = "rustwrite"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Lightweight Windows AI text rewriter tray app and CLI rewritten in Rust"
 license = "MIT"
